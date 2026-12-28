@@ -1,38 +1,40 @@
 # Classic Resume Builder
 
-A modern, easy-to-use Resume Builder application that helps users create professional resumes using a clean, traditional, single-column format.
+A browser-based resume builder that follows the uploaded reference's traditional single-column style:
+- Centered name and contact details
+- Compact uppercase section headings with thin horizontal rules
+- Dense, clean education and experience entries
+- Simple bullet lists for projects, achievements and certifications
+- Live Design controls for font family, body font size, text color and heading color
 
-### Features
-- Create and edit personal information.
-- Add skills, education, work experience, projects, achievements, and certifications.
-- Live resume preview.
-- Professional resume layout inspired by traditional ATS-friendly formats.
-- Download resumes in **PDF** and **Microsoft Word (DOCX)** formats.
-- Add or remove resume entries dynamically.
-- Responsive user interface.
+## Requirements
+- Node.js 18.18+ (Node.js 20 LTS recommended)
+- npm
 
-### Tech Stack
-- React.js
-- JavaScript
-- HTML5
-- CSS3
-- Vite
-- jsPDF
-- DOCX
+## Run in VS Code
+1. Extract the ZIP.
+2. Open the extracted `classic-resume-builder` folder in VS Code.
+3. Open Terminal → New Terminal.
+4. Run:
 
-### Getting Started
+   ```bash
+   npm install
+   npm run dev
+   ```
 
-```bash
-git clone <repository-url>
-cd classic-resume-builder
-npm install
-npm run dev
-```
+5. Open the local URL printed by Vite (usually `http://localhost:5173`).
 
-Open `http://localhost:5173` in your browser.
+## Export
+Use the buttons at the top right:
+- **Download PDF** creates an A4 PDF.
+- **Download DOCX** creates an editable Microsoft Word document.
 
-### Export Formats
-- PDF (.pdf)
-- Microsoft Word (.docx)
+The app runs locally in your browser. Resume data is not uploaded to a server. Refreshing the page resets the editor to the sample content; use the downloads to keep your resume.
 
-**Goal:** Make professional resume creation simple, customizable, and accessible.
+## Customize
+Use the **Design** tab to customize the font family, body font size, text color and heading color. These settings apply to the live preview and PDF/DOCX downloads. Edit `src/main.jsx` to change the starter content and section order; edit `src/styles.css` to adjust the on-screen layout.
+
+## Notes
+- This is a starter application, not a hosted service.
+- The live preview is an approximate on-screen representation; PDF and DOCX are independently generated for reliable file export.
+- For best results, keep bullet descriptions concise. Long resumes may flow onto additional pages.
