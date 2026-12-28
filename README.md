@@ -5,7 +5,9 @@ A browser-based resume builder that follows the uploaded reference's traditional
 - Compact uppercase section headings with thin horizontal rules
 - Dense, clean education and experience entries
 - Simple bullet lists for projects, achievements and certifications
-- Live Design controls for font family, body font size, text color and heading color
+- Editable section headings and ordering
+- Custom sections with user-entered content
+- Font family, font size and color controls
 
 ## Requirements
 - Node.js 18.18+ (Node.js 20 LTS recommended)
@@ -32,7 +34,9 @@ Use the buttons at the top right:
 The app runs locally in your browser. Resume data is not uploaded to a server. Refreshing the page resets the editor to the sample content; use the downloads to keep your resume.
 
 ## Customize
-Use the **Design** tab to customize the font family, body font size, text color and heading color. These settings apply to the live preview and PDF/DOCX downloads. Edit `src/main.jsx` to change the starter content and section order; edit `src/styles.css` to adjust the on-screen layout.
+Use the **Design** tab to adjust the font family, body font size, text color and heading color. In **Sections**, rename headings, move sections up or down, remove or restore built-in sections, and add custom sections with one item per line. The preview and PDF/DOCX exports follow the selected headings and order. The personal name/contact header stays at the top.
+
+Edit `src/main.jsx` to change the starter content. Edit `src/styles.css` to adjust the on-screen preview.
 
 ## Notes
 - This is a starter application, not a hosted service.

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, BorderStyle, TabStopType, Table, TableRow, TableCell, WidthType } from "docx";
 import { saveAs } from "file-saver";
@@ -52,18 +52,123 @@ const defaultStyle = {
   headingColor: "#1e3b5c"
 };
 
+const defaultSectionOrder = ["summary", "skills", "education", "experience", "projects", "achievements", "certifications"];
+const defaultSectionTitles = {
+  summary: "Professional Summary",
+  skills: "Skills Summary",
+  education: "Education",
+  experience: "Experience",
+  projects: "Projects",
+  achievements: "Achievements",
+  certifications: "Certifications"
+};
+
+function splitLines(value) {
+  return (Array.isArray(value) ? value : String(value || "").split(/\r?\n/)).map(line => String(line).trim()).filter(Boolean);
+}
+
+function getResumeSections(data, sectionOrder, sectionTitles, customSections) {
+  return sectionOrder.flatMap(id => {
+    let section;
+    switch (id) {
+      case "summary":
+        if (data.summary) section = { kind: "text", text: data.summary };
+        break;
+      case "skills":
+        if (data.skills.length) section = { kind: "skills", items: data.skills };
+        break;
+      case "education":
+      case "experience":
+      case "projects":
+        if (data[id].length) section = { kind: id, items: data[id] };
+        break;
+      case "achievements":
+      case "certifications":
+        if (data[id].length) section = { kind: "bullets", items: data[id] };
+        break;
+      default: {
+        const customSection = customSections.find(item => item.id === id);
+        const items = splitLines(customSection?.content);
+        if (items.length) section = { kind: "bullets", items };
+      }
+    }
+    return section ? [{ id, title: sectionTitles[id] || id, ...section }] : [];
+  });
+}
+
 const clone = (v) => JSON.parse(JSON.stringify(v));
 function App() {
   const [data, setData] = useState(starter);
   const [styleSettings, setStyleSettings] = useState(defaultStyle);
+  const [sectionOrder, setSectionOrder] = useState(defaultSectionOrder);
+  const [sectionTitles, setSectionTitles] = useState(defaultSectionTitles);
+  const [customSections, setCustomSections] = useState([]);
   const [tab, setTab] = useState("Personal");
   const [showPreview, setShowPreview] = useState(true);
+  const customSectionNumber = useRef(0);
   const update = (key, value) => setData(d => ({ ...d, [key]: value }));
   const updateNested = (section, index, field, value) => setData(d => ({ ...d, [section]: d[section].map((item, i) => i === index ? { ...item, [field]: value } : item) }));
   const addItem = (section, item) => update(section, [...data[section], item]);
   const removeItem = (section, index) => update(section, data[section].filter((_, i) => i !== index));
 
-  const sections = ["Personal", "Skills", "Education", "Experience", "Projects", "Achievements", "Certifications", "Design"];
+  const editorTabSectionIds = { Skills: "skills", Education: "education", Experience: "experience", Projects: "projects", Achievements: "achievements", Certifications: "certifications" };
+  const editorTabs = ["Personal", "Skills", "Education", "Experience", "Projects", "Achievements", "Certifications", ...customSections.map(section => section.id), "Design", "Sections"];
+  const sectionLabel = id => customSections.find(section => section.id === id)?.title || sectionTitles[id] || id;
+  const tabLabel = id => id.startsWith("custom-") ? sectionLabel(id) : editorTabSectionIds[id] ? sectionLabel(editorTabSectionIds[id]) : id;
+  const renameSection = (id, title) => setSectionTitles(current => ({ ...current, [id]: title }));
+  const moveSection = (index, offset) => setSectionOrder(current => {
+    const target = index + offset;
+    if (target < 0 || target >= current.length) return current;
+    const reordered = [...current];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    return reordered;
+  });
+  const removeSection = id => {
+    setSectionOrder(current => current.filter(sectionId => sectionId !== id));
+    if (id.startsWith("custom-")) {
+      setCustomSections(current => current.filter(section => section.id !== id));
+      setSectionTitles(current => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    }
+    if (tab === id) setTab("Sections");
+  };
+  const addCustomSection = () => {
+    const id = `custom-${++customSectionNumber.current}`;
+    setCustomSections(current => [...current, { id, content: "" }]);
+    setSectionTitles(current => ({ ...current, [id]: "New Section" }));
+    setSectionOrder(current => [...current, id]);
+    setTab(id);
+  };
+  const renderSectionManager = () => (
+    <div className="section-manager">
+      <div className="design-intro"><strong>Organize resume sections</strong><p>Rename headings, change their order, or remove and restore sections. The personal header stays at the top.</p></div>
+      <div className="section-list">
+        {sectionOrder.map((id, index) => <div className="section-row" key={id}>
+          <span className="section-position">{index + 1}</span>
+          <label className="section-title-field">Heading
+            <input value={sectionLabel(id)} onChange={e=>renameSection(id,e.target.value)} aria-label={`${sectionLabel(id)} heading`} />
+          </label>
+          <div className="section-row-actions">
+            <button className="icon-btn" onClick={()=>moveSection(index,-1)} disabled={index===0} aria-label={`Move ${sectionLabel(id)} up`}><ChevronUp size={16}/></button>
+            <button className="icon-btn" onClick={()=>moveSection(index,1)} disabled={index===sectionOrder.length-1} aria-label={`Move ${sectionLabel(id)} down`}><ChevronDown size={16}/></button>
+            <button className="icon-btn danger" onClick={()=>removeSection(id)} aria-label={`Remove ${sectionLabel(id)}`}><Trash2 size={16}/></button>
+          </div>
+        </div>)}
+      </div>
+      <div className="section-add-controls">
+        <label>Restore built-in section
+          <select value="" onChange={e=>e.target.value && setSectionOrder(current=>[...current,e.target.value])}>
+            <option value="">Choose a section</option>
+            {Object.entries(defaultSectionTitles).filter(([id])=>!sectionOrder.includes(id)).map(([id,title])=><option key={id} value={id}>{title}</option>)}
+          </select>
+        </label>
+        <button className="add-btn" onClick={addCustomSection}><Plus size={16}/> Add custom section</button>
+      </div>
+    </div>
+  );
   const renderListEditor = (section, fields, blank) => (
     <div className="editor-list">
       {data[section].map((item, index) => (
@@ -106,6 +211,13 @@ function App() {
       </div>
       <button className="add-btn reset-design" onClick={()=>setStyleSettings(defaultStyle)}>Reset design</button>
     </div>;
+    if (tab === "Sections") return renderSectionManager();
+    const customSection = customSections.find(section => section.id === tab);
+    if (customSection) return <div className="field-grid personal-fields">
+      <label className="wide">Section content (one item per line)
+        <textarea rows="8" value={customSection.content} onChange={e=>setCustomSections(current=>current.map(section=>section.id===tab?{...section,content:e.target.value}:section))} placeholder="Add a line for each item in this section."/>
+      </label>
+    </div>;
     if (tab === "Personal") return <div className="field-grid personal-fields">
       {[["name","Full name"],["role","Professional title"],["email","Email"],["phone","Phone"],["linkedin","LinkedIn"],["github","GitHub"],["location","Location"]].map(([k,l])=><label key={k}>{l}<input value={data[k]} onChange={e=>update(k,e.target.value)}/></label>)}
       <label className="wide">Professional summary<textarea rows="4" value={data.summary} onChange={e=>update("summary",e.target.value)}/></label>
@@ -118,7 +230,8 @@ function App() {
     if (tab === "Certifications") return renderBulletEditor("certifications");
   };
 
-  const preview = <ResumePreview data={data} styleSettings={styleSettings}/>;
+  const resumeSections = getResumeSections(data, sectionOrder, sectionTitles, customSections);
+  const preview = <ResumePreview data={data} styleSettings={styleSettings} sections={resumeSections}/>;
 
   async function exportDocx() {
     const children = [];
@@ -136,12 +249,15 @@ function App() {
     p([data.email,data.phone,data.location].filter(Boolean).join("   |   "),{align:AlignmentType.CENTER,size:16,after:20});
     p([data.linkedin,data.github].filter(Boolean).join("   |   "),{align:AlignmentType.CENTER,size:15,after:40});
     addRule();
-    if(data.summary){addSection("Professional Summary");p(data.summary,{size:17,after:35});}
-    if(data.skills.length){addSection("Skills Summary");data.skills.forEach(x=>p(`${x.title}: ${x.detail}`,{size:16,after:15}));}
-    if(data.education.length){addSection("Education");data.education.forEach(x=>{p(`${x.school}  |  ${x.place}`,{bold:true,size:17});p(`${x.degree}  |  ${x.detail}  |  ${x.date}`,{size:16});});}
-    if(data.experience.length){addSection("Experience");data.experience.forEach(x=>{p(`${x.company}  |  ${x.place}`,{bold:true,size:17});p(`${x.title}  |  ${x.date}`,{italic:true,size:16});(Array.isArray(x.bullets)?x.bullets:String(x.bullets||"").split(/\r?\n/)).filter(Boolean).forEach(bullet);});}
-    if(data.projects.length){addSection("Projects");data.projects.forEach(x=>{p(x.name,{bold:true,size:17});(Array.isArray(x.bullets)?x.bullets:String(x.bullets||"").split(/\r?\n/)).filter(Boolean).forEach(bullet);});}
-    for(const [key,label] of [["achievements","Achievements"],["certifications","Certifications"]]) if(data[key].length){addSection(label);data[key].forEach(bullet);}
+    resumeSections.forEach(section => {
+      addSection(section.title);
+      if (section.kind === "text") p(section.text,{size:17,after:35});
+      if (section.kind === "skills") section.items.forEach(item=>p(`${item.title}: ${item.detail}`,{size:16,after:15}));
+      if (section.kind === "education") section.items.forEach(item=>{p(`${item.school}  |  ${item.place}`,{bold:true,size:17});p(`${item.degree}  |  ${item.detail}  |  ${item.date}`,{size:16});});
+      if (section.kind === "experience") section.items.forEach(item=>{p(`${item.company}  |  ${item.place}`,{bold:true,size:17});p(`${item.title}  |  ${item.date}`,{italic:true,size:16});splitLines(item.bullets).forEach(bullet);});
+      if (section.kind === "projects") section.items.forEach(item=>{p(item.name,{bold:true,size:17});splitLines(item.bullets).forEach(bullet);});
+      if (section.kind === "bullets") section.items.forEach(bullet);
+    });
     const doc = new Document({sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:650,right:700,bottom:650,left:700}}},children}]});
     const blob = await Packer.toBlob(doc); saveAs(blob, `${safeName(data.name)}-resume.docx`);
   }
@@ -164,12 +280,15 @@ function App() {
     pdf.setFontSize(7.5*scale);pdf.text([data.email,data.phone,data.location].filter(Boolean).join("  |  "),105,y,{align:"center"});y+=3.5*scale;
     pdf.text([data.linkedin,data.github].filter(Boolean).join("  |  "),105,y,{align:"center"});y+=4*scale;
     pdf.setDrawColor(...headingColor);pdf.line(left,y,right,y);y+=4*scale;
-    if(data.summary){heading("Professional Summary");wrap(data.summary);}
-    if(data.skills.length){heading("Skills Summary");data.skills.forEach(x=>wrap(`${x.title}: ${x.detail}`,8.2));}
-    if(data.education.length){heading("Education");data.education.forEach(x=>{wrap(`${x.school}  |  ${x.place}`,8.5,true);wrap(`${x.degree}  |  ${x.detail}  |  ${x.date}`,8);});}
-    if(data.experience.length){heading("Experience");data.experience.forEach(x=>{wrap(`${x.company}  |  ${x.place}`,8.5,true);wrap(`${x.title}  |  ${x.date}`,8,false);(Array.isArray(x.bullets)?x.bullets:String(x.bullets||"").split(/\r?\n/)).filter(Boolean).forEach(b=>wrap(`• ${b}`,8, false,2));});}
-    if(data.projects.length){heading("Projects");data.projects.forEach(x=>{wrap(x.name,8.5,true);(Array.isArray(x.bullets)?x.bullets:String(x.bullets||"").split(/\r?\n/)).filter(Boolean).forEach(b=>wrap(`• ${b}`,8,false,2));});}
-    for(const [key,label] of [["achievements","Achievements"],["certifications","Certifications"]]) if(data[key].length){heading(label);data[key].forEach(x=>wrap(`• ${x}`,8));}
+    resumeSections.forEach(section => {
+      heading(section.title);
+      if (section.kind === "text") wrap(section.text);
+      if (section.kind === "skills") section.items.forEach(item=>wrap(`${item.title}: ${item.detail}`,8.2));
+      if (section.kind === "education") section.items.forEach(item=>{wrap(`${item.school}  |  ${item.place}`,8.5,true);wrap(`${item.degree}  |  ${item.detail}  |  ${item.date}`,8);});
+      if (section.kind === "experience") section.items.forEach(item=>{wrap(`${item.company}  |  ${item.place}`,8.5,true);wrap(`${item.title}  |  ${item.date}`,8);splitLines(item.bullets).forEach(text=>wrap(`• ${text}`,8,false,2));});
+      if (section.kind === "projects") section.items.forEach(item=>{wrap(item.name,8.5,true);splitLines(item.bullets).forEach(text=>wrap(`• ${text}`,8,false,2));});
+      if (section.kind === "bullets") section.items.forEach(text=>wrap(`• ${text}`,8));
+    });
     pdf.save(`${safeName(data.name)}-resume.pdf`);
   }
 
@@ -177,9 +296,9 @@ function App() {
     <header className="topbar"><div className="brand"><div className="brand-mark">R</div><div><strong>Classic Resume Builder</strong><small>Traditional, clean and recruiter-friendly</small></div></div><div className="top-actions"><button className="outline-btn" onClick={()=>setShowPreview(v=>!v)}><Eye size={16}/>{showPreview?"Hide preview":"Show preview"}</button><button className="export-btn" onClick={exportPdf}><FileType2 size={16}/> Download PDF</button><button className="export-btn docx" onClick={exportDocx}><FileText size={16}/> Download DOCX</button></div></header>
     <main className={`workspace ${showPreview?"":"no-preview"}`}>
       <section className="builder-panel"><div className="panel-title"><div><span className="eyebrow">RESUME CONTENT</span><h1>Build your resume</h1><p>Edit each section. Your preview updates instantly.</p></div><button className="reset-btn" onClick={()=>setData(clone(starter))}>Reset sample</button></div>
-        <nav className="tabs">{sections.map(s=><button key={s} className={tab===s?"active":""} onClick={()=>setTab(s)}>{s}</button>)}</nav>
+        <nav className="tabs">        {editorTabs.map(s=><button key={s} className={tab===s?"active":""} onClick={()=>setTab(s)}>{tabLabel(s)}</button>)}</nav>
         <div className="editor-body">{renderEditor()}</div>
-        <div className="editor-footer"><span>Tip: Keep descriptions concise and use action verbs.</span><span>{tab} section</span></div>
+        <div className="editor-footer"><span>Tip: Keep descriptions concise and use action verbs.</span><span>{tabLabel(tab)} section</span></div>
       </section>
       {showPreview && <aside className="preview-panel"><div className="preview-head"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Classic format</h2></div><span className="paper-label">A4 · Single column</span></div><div className="paper-wrap">{preview}</div></aside>}
     </main>
@@ -188,18 +307,19 @@ function App() {
 }
 
 function safeName(name){return (name||"resume").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"resume";}
-function ResumePreview({data,styleSettings}){
-  const list = (items, fn) => items.map((x,i)=><React.Fragment key={i}>{fn(x)}</React.Fragment>);
+function ResumePreview({data,styleSettings,sections}){
   return <article className="resume-paper" style={{"--resume-font":styleSettings.fontFamily,"--resume-size":`${styleSettings.fontSize}px`,"--resume-text":styleSettings.textColor,"--resume-heading":styleSettings.headingColor}}>
     <header className="resume-header"><h1>{data.name}</h1><div className="resume-role">{data.role}</div><div className="contact-line">{[data.email,data.phone,data.location].filter(Boolean).join("  ·  ")}</div><div className="contact-line">{[data.linkedin,data.github].filter(Boolean).join("  ·  ")}</div></header>
-    {data.summary && <ResumeSection title="Professional Summary"><p>{data.summary}</p></ResumeSection>}
-    {data.skills.length>0 && <ResumeSection title="Skills Summary">{list(data.skills,x=><p><b>{x.title}:</b> {x.detail}</p>)}</ResumeSection>}
-    {data.education.length>0 && <ResumeSection title="Education">{list(data.education,x=><div className="resume-entry"><div className="entry-top"><b>{x.school}</b><span>{x.place}</span></div><div>{x.degree} · {x.detail}<span className="entry-date">{x.date}</span></div></div>)}</ResumeSection>}
-    {data.experience.length>0 && <ResumeSection title="Experience">{list(data.experience,x=><div className="resume-entry"><div className="entry-top"><b>{x.company}</b><span>{x.place}</span></div><div className="entry-sub">{x.title}<span className="entry-date">{x.date}</span></div><ul>{(Array.isArray(x.bullets)?x.bullets:String(x.bullets||"").split("\n")).filter(Boolean).map((b,i)=><li key={i}>{b}</li>)}</ul></div>)}</ResumeSection>}
-    {data.projects.length>0 && <ResumeSection title="Projects">{list(data.projects,x=><div className="resume-entry"><b>{x.name}</b><ul>{(Array.isArray(x.bullets)?x.bullets:String(x.bullets||"").split("\n")).filter(Boolean).map((b,i)=><li key={i}>{b}</li>)}</ul></div>)}</ResumeSection>}
-    {data.achievements.length>0 && <ResumeSection title="Achievements"><ul>{data.achievements.map((x,i)=><li key={i}>{x}</li>)}</ul></ResumeSection>}
-    {data.certifications.length>0 && <ResumeSection title="Certifications"><ul>{data.certifications.map((x,i)=><li key={i}>{x}</li>)}</ul></ResumeSection>}
+    {sections.map(section=><ResumeSection key={section.id} title={section.title}>{renderSectionContent(section)}</ResumeSection>)}
   </article>;
+}
+function renderSectionContent(section) {
+  if (section.kind==="text") return <p>{section.text}</p>;
+  if (section.kind==="skills") return section.items.map((item,index)=><p key={index}><b>{item.title}:</b> {item.detail}</p>);
+  if (section.kind==="education") return section.items.map((item,index)=><div className="resume-entry" key={index}><div className="entry-top"><b>{item.school}</b><span>{item.place}</span></div><div>{item.degree} · {item.detail}<span className="entry-date">{item.date}</span></div></div>);
+  if (section.kind==="experience") return section.items.map((item,index)=><div className="resume-entry" key={index}><div className="entry-top"><b>{item.company}</b><span>{item.place}</span></div><div className="entry-sub">{item.title}<span className="entry-date">{item.date}</span></div><ul>{splitLines(item.bullets).map((bullet,index)=><li key={index}>{bullet}</li>)}</ul></div>);
+  if (section.kind==="projects") return section.items.map((item,index)=><div className="resume-entry" key={index}><b>{item.name}</b><ul>{splitLines(item.bullets).map((bullet,index)=><li key={index}>{bullet}</li>)}</ul></div>);
+  return <ul>{section.items.map((item,index)=><li key={index}>{item}</li>)}</ul>;
 }
 function ResumeSection({title,children}){return <section className="resume-section"><h2>{title}</h2>{children}</section>;}
 createRoot(document.getElementById("root")).render(<App/>);
