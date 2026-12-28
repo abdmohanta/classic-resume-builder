@@ -23,7 +23,7 @@ A modern, easy-to-use Resume Builder application that helps users create profess
 ### Getting Started
 
 ```bash
-git clone <your-repository-url>
+git clone <repository-url>
 cd classic-resume-builder
 npm install
 npm run dev
